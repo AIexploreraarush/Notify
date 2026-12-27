@@ -77,7 +77,7 @@ $('reminderForm').addEventListener('submit',e=>{e.preventDefault();const title=$
 function editReminder(id){const r=reminders.find(x=>x.id===id);if(!r)return;$('editId').value=id;$('title').value=r.title;$('message').value=r.message;$('date').value=r.date;$('time').value=r.time;$('formTitle').textContent='Edit reminder';$('saveBtn').textContent='Save changes';window.scrollTo({top:0,behavior:'smooth'})}
 function deleteReminder(id){if(!confirm('Delete this reminder?'))return;reminders=reminders.filter(r=>r.id!==id);persist();render()}
 async function fire(r){if(permission()!=='granted')return;const options={body:r.message||'Your scheduled reminder is here.',tag:'notify-'+r.id,renotify:false};try{if(registration&&registration.showNotification)await registration.showNotification(r.title,options);else new Notification(r.title,options)}catch(e){console.error('Notification failed',e)}}
-function checkDue(){if(permission()!=='granted')return;const now=Date.now();for(const r of reminders){const t=+dateObj(r);if(!r.firedAt&&t<=now&&t>now-60000){r.firedAt=now;persist();fire(r)}}}
+function checkDue(){if(permission()!=='granted')return;const now=Date.now();let changed=false;for(const r of reminders){const t=+dateObj(r);if(!r.firedAt&&t<=now&&t>now-60000){r.firedAt=now;persist();fire(r);changed=true}}if(changed)render()}
 function setTab(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='notifications'||name==='home')render()}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 const THEME_KEY='notify-theme-v1';
