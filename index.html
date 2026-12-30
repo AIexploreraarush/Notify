@@ -28,6 +28,27 @@ label{display:block;font-size:13px;color:#c5cee3;margin:14px 0 7px}input,textare
 @media(max-width:420px){.nav button{font-size:12px;padding:10px 4px}.toolbar{align-items:flex-start;flex-direction:column}}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.wrap{padding:20px 14px 42px}.panel{padding:18px}.hero{margin-top:10px}.top{margin-bottom:20px}}
 </style>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+window.NotifyOneSignal = null;
+window.NotifyOneSignalReady = false;
+window.OneSignalDeferred.push(async function(OneSignal) {
+  try {
+    await OneSignal.init({
+      appId: "fecebbed-e263-4fcd-b4b9-03e57115033b",
+      serviceWorkerPath: "Notify/OneSignalSDKWorker.js",
+      serviceWorkerParam: { scope: "/Notify/" }
+    });
+    window.NotifyOneSignal = OneSignal;
+    window.NotifyOneSignalReady = true;
+    document.dispatchEvent(new Event("notify-onesignal-ready"));
+  } catch (error) {
+    console.error("OneSignal initialization failed:", error);
+    document.dispatchEvent(new Event("notify-onesignal-error"));
+  }
+});
+</script>
 </head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">◷</div>Notify</div><div class="toolbar"><div class="status" id="status">Notifications not enabled</div><button class="themeBtn" id="themeBtn" type="button">☀ Light mode</button></div></header>
@@ -44,7 +65,7 @@ label{display:block;font-size:13px;color:#c5cee3;margin:14px 0 7px}input,textare
 <label for="title">Notification title</label><input id="title" maxlength="90" placeholder="e.g. Drink some water" required>
 <label for="message">Message</label><textarea id="message" maxlength="240" placeholder="What do you want to remember?"></textarea>
 <div class="datetime"><div><label for="date">Date</label><input id="date" type="date" required></div><div><label for="time">Time (with seconds)</label><input id="time" type="time" step="1" required></div></div>
-<button class="btn primary" id="saveBtn" type="submit">＋ Save reminder</button><p class="hint">Keep this page open for reminders to fire. Chrome may delay timers when your device sleeps or the browser is closed.</p>
+<button class="btn primary" id="saveBtn" type="submit">＋ Save reminder</button><p class="hint">Push subscription is handled by OneSignal. Local reminder timers still need Notify open until server scheduling is connected.</p>
 </form></section>
 <section class="panel"><div class="list-head"><h2>Pending notifications</h2><span class="count" id="pendingCount">0 pending</span></div><div id="pendingList"><div class="empty"><strong>Nothing pending</strong>Your upcoming reminders will appear here.</div></div></section>
 </div></section>
@@ -54,7 +75,7 @@ label{display:block;font-size:13px;color:#c5cee3;margin:14px 0 7px}input,textare
 </section>
 <section class="page" id="page-settings">
 <section class="hero"><div class="eyebrow">Preferences</div><h1>Settings.</h1><p>Control notification permission and the appearance of Notify.</p></section>
-<section class="panel"><h2>Browser notifications</h2><div class="enable"><button class="btn secondary" id="enableBtn" type="button">Enable notifications</button><span class="hint" id="permissionText" style="margin:0">Permission is needed to show alerts.</span></div><p class="hint">You only need to enable notifications once. This setting stays here instead of appearing every time you open Notify.</p></section>
+<section class="panel"><h2>Browser notifications</h2><div class="enable"><button class="btn secondary" id="enableBtn" type="button">Enable notifications</button><span class="hint" id="permissionText" style="margin:0">Permission is needed to show alerts.</span></div><p class="hint">OneSignal stores your browser subscription so the app can receive push messages.</p></section>
 <section class="panel" style="margin-top:16px"><h2>Appearance</h2><button class="themeBtn" id="themeBtnSettings" type="button">Switch theme</button><p class="hint">Choose light or dark mode. Your choice is saved on this device.</p></section>
 </section>
 <footer class="foot">Notify · No sign-in · Reminders are stored on this device</footer>
@@ -66,7 +87,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{ret
 function persist(){localStorage.setItem(KEY,JSON.stringify(reminders))}
 function permission(){return ('Notification' in window)?Notification.permission:'unsupported'}
 function updatePermission(){const p=permission();$('status').textContent=p==='granted'?'Notifications enabled':p==='denied'?'Notifications blocked':p==='unsupported'?'Not supported':'Notifications not enabled';$('permissionText').textContent=p==='granted'?'Notifications are enabled on this browser.':p==='denied'?'Blocked. Allow notifications in Chrome site settings.':p==='unsupported'?'This browser does not support notifications.':'Tap Enable notifications to allow browser alerts.'}
-async function enable(){if(!('Notification'in window)){alert('This browser does not support notifications.');return}try{const p=await Notification.requestPermission();updatePermission();if(p==='granted'){if('serviceWorker'in navigator){try{registration=await navigator.serviceWorker.register('./sw.js')}catch(e){console.warn('Service worker registration:',e)}}alert('Notifications enabled! Keep Notify open for scheduled reminders.')}else if(p==='denied'){alert('Notifications are blocked. Open Chrome site settings for this website and allow notifications.')}}catch(e){alert('Could not request notification permission: '+e.message)}}
+async function enable(){if(!('Notification'in window)){alert('This browser does not support notifications.');return}try{if(!window.NotifyOneSignalReady||!window.NotifyOneSignal){alert('Push setup is still loading. Please wait a moment and tap again.');return}await window.NotifyOneSignal.User.PushSubscription.optIn();updatePermission();const subscribed=window.NotifyOneSignal.User.PushSubscription.optedIn;if(subscribed){alert('Push notifications enabled! Notify can now receive OneSignal push messages.')}else{alert('Please allow notifications in your browser to subscribe.')}}catch(e){console.error('OneSignal opt-in failed:',e);alert('Could not enable push notifications. Please check your browser permission and try again.')}}
 function dateObj(r){return new Date(r.date+'T'+r.time)}
 function fmt(d){return d.toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 function render(){const box=$('reminders');const pending=$('pendingList');$('count').textContent=reminders.length+' total';const upcoming=reminders.filter(r=>!r.firedAt&&dateObj(r)>new Date()).sort((a,b)=>dateObj(a)-dateObj(b));$('pendingCount').textContent=upcoming.length+' pending';renderItems(pending,upcoming,'Nothing pending','Your upcoming reminders will appear here.');renderItems(box,[...reminders].sort((a,b)=>dateObj(b)-dateObj(a)),'No notifications yet','Create a reminder from Home.')}
@@ -85,5 +106,5 @@ function setTheme(theme){document.documentElement.dataset.theme=theme;const labe
 function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 $('themeBtn').addEventListener('click',toggleTheme);$('themeBtnSettings').addEventListener('click',toggleTheme);
 setTheme(localStorage.getItem(THEME_KEY)||'dark');
-$('enableBtn').addEventListener('click',enable);$('date').min=new Date().toLocaleDateString('en-CA');$('time').value='09:00:00';updatePermission();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').then(r=>registration=r).catch(()=>{});setInterval(checkDue,200);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDue()});window.addEventListener('focus',checkDue);
+$('enableBtn').addEventListener('click',enable);$('date').min=new Date().toLocaleDateString('en-CA');$('time').value='09:00:00';updatePermission();render();document.addEventListener('notify-onesignal-ready',updatePermission);document.addEventListener('notify-onesignal-error',()=>{$('permissionText').textContent='OneSignal could not start. Refresh and try again.'});setInterval(checkDue,200);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDue()});window.addEventListener('focus',checkDue);
 </script></body></html>
