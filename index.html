@@ -37,7 +37,7 @@ window.OneSignalDeferred.push(async function(OneSignal) {
   try {
     await OneSignal.init({
       appId: "fecebbed-e263-4fcd-b4b9-03e57115033b",
-      serviceWorkerPath: "Notify/OneSignalSDKWorker.js",
+      serviceWorkerPath: "/Notify/OneSignalSDKWorker.js",
       serviceWorkerParam: { scope: "/Notify/" }
     });
     window.NotifyOneSignal = OneSignal;
@@ -98,7 +98,7 @@ $('reminderForm').addEventListener('submit',e=>{e.preventDefault();const title=$
 function editReminder(id){const r=reminders.find(x=>x.id===id);if(!r)return;$('editId').value=id;$('title').value=r.title;$('message').value=r.message;$('date').value=r.date;$('time').value=r.time;$('formTitle').textContent='Edit reminder';$('saveBtn').textContent='Save changes';window.scrollTo({top:0,behavior:'smooth'})}
 function deleteReminder(id){if(!confirm('Delete this reminder?'))return;reminders=reminders.filter(r=>r.id!==id);persist();render()}
 async function fire(r){if(permission()!=='granted')return;const options={body:r.message||'Your scheduled reminder is here.',tag:'notify-'+r.id,renotify:false};try{if(registration&&registration.showNotification)await registration.showNotification(r.title,options);else new Notification(r.title,options)}catch(e){console.error('Notification failed',e)}}
-function checkDue(){if(permission()!=='granted')return;const now=Date.now();let changed=false;for(const r of reminders){const t=+dateObj(r);if(!r.firedAt&&t<=now&&t>now-60000){r.firedAt=now;persist();fire(r);changed=true}}if(changed)render()}
+function checkDue(){if(permission()!=='granted')return;const now=Date.now();let changed=false;for(const r of reminders){const t=+dateObj(r);if(!r.firedAt&&t<=now){r.firedAt=now;persist();fire(r);changed=true}}if(changed)render()}
 function setTab(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='notifications'||name==='home')render()}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 const THEME_KEY='notify-theme-v1';
@@ -106,5 +106,5 @@ function setTheme(theme){document.documentElement.dataset.theme=theme;const labe
 function toggleTheme(){setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
 $('themeBtn').addEventListener('click',toggleTheme);$('themeBtnSettings').addEventListener('click',toggleTheme);
 setTheme(localStorage.getItem(THEME_KEY)||'dark');
-$('enableBtn').addEventListener('click',enable);$('date').min=new Date().toLocaleDateString('en-CA');$('time').value='09:00:00';updatePermission();render();document.addEventListener('notify-onesignal-ready',updatePermission);document.addEventListener('notify-onesignal-error',()=>{$('permissionText').textContent='OneSignal could not start. Refresh and try again.'});setInterval(checkDue,200);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDue()});window.addEventListener('focus',checkDue);
+$('enableBtn').addEventListener('click',enable);$('date').min=new Date().toLocaleDateString('en-CA');$('time').value='09:00:00';updatePermission();render();document.addEventListener('notify-onesignal-ready',async()=>{updatePermission();try{registration=await navigator.serviceWorker.getRegistration('/Notify/')}catch(e){console.error('Service worker lookup failed:',e)}});document.addEventListener('notify-onesignal-error',()=>{$('permissionText').textContent='OneSignal could not start. Refresh and try again.'});setInterval(checkDue,200);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDue()});window.addEventListener('focus',checkDue);
 </script></body></html>
