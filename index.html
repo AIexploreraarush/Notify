@@ -42,7 +42,7 @@ window.OneSignalDeferred.push(async function(OneSignal) {
     });
     window.NotifyOneSignal = OneSignal;
     window.NotifyOneSignalReady = true;
-    document.dispatchEvent(new Event("notify-onesignal-ready"));
+    document.dispatchEvent(new Event("notify-onesignal-ready"));setTimeout(()=>syncReminders(),1000);
   } catch (error) {
     console.error("OneSignal initialization failed:", error);
     document.dispatchEvent(new Event("notify-onesignal-error"));
@@ -84,10 +84,23 @@ window.OneSignalDeferred.push(async function(OneSignal) {
 const KEY='notify-reminders-v1';let reminders=load();let registration=null;
 const $=id=>document.getElementById(id);
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}}
-function persist(){localStorage.setItem(KEY,JSON.stringify(reminders))}
+const REMINDER_API='https://notify-reminder-scheduler.developer-monster.workers.dev';
+async function syncReminders(){
+ try{
+  if(!window.NotifyOneSignalReady||!window.NotifyOneSignal)return;
+  const sub=window.NotifyOneSignal.User.PushSubscription;
+  const sid=sub&&sub.id;
+  if(!sid||!sub.optedIn)return;
+  const items=reminders.filter(r=>!r.firedAt).map(r=>({id:r.id,title:r.title,message:r.message||'',send_at:+dateObj(r)}));
+  const res=await fetch(REMINDER_API+'/api/reminders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription_id:sid,reminders:items})});
+  if(!res.ok)throw new Error('Reminder sync failed: '+res.status);
+  console.log('Notify reminders synced to background scheduler');
+ }catch(e){console.error('Notify background sync failed:',e)}
+}
+function persist(){localStorage.setItem(KEY,JSON.stringify(reminders));syncReminders()}
 function permission(){return ('Notification' in window)?Notification.permission:'unsupported'}
 function updatePermission(){const p=permission();$('status').textContent=p==='granted'?'Notifications enabled':p==='denied'?'Notifications blocked':p==='unsupported'?'Not supported':'Notifications not enabled';$('permissionText').textContent=p==='granted'?'Notifications are enabled on this browser.':p==='denied'?'Blocked. Allow notifications in Chrome site settings.':p==='unsupported'?'This browser does not support notifications.':'Tap Enable notifications to allow browser alerts.'}
-async function enable(){if(!('Notification'in window)){alert('This browser does not support notifications.');return}try{if(!window.NotifyOneSignalReady||!window.NotifyOneSignal){alert('Push setup is still loading. Please wait a moment and tap again.');return}await window.NotifyOneSignal.User.PushSubscription.optIn();updatePermission();const subscribed=window.NotifyOneSignal.User.PushSubscription.optedIn;if(subscribed){alert('Push notifications enabled! Notify can now receive OneSignal push messages.')}else{alert('Please allow notifications in your browser to subscribe.')}}catch(e){console.error('OneSignal opt-in failed:',e);alert('Could not enable push notifications. Please check your browser permission and try again.')}}
+async function enable(){if(!('Notification'in window)){alert('This browser does not support notifications.');return}try{if(!window.NotifyOneSignalReady||!window.NotifyOneSignal){alert('Push setup is still loading. Please wait a moment and tap again.');return}await window.NotifyOneSignal.User.PushSubscription.optIn();updatePermission();const subscribed=window.NotifyOneSignal.User.PushSubscription.optedIn;if(subscribed){await syncReminders();alert('Push notifications enabled! Notify can now receive OneSignal push messages and scheduled reminders.')}else{alert('Please allow notifications in your browser to subscribe.')}}catch(e){console.error('OneSignal opt-in failed:',e);alert('Could not enable push notifications. Please check your browser permission and try again.')}}
 function dateObj(r){return new Date(r.date+'T'+r.time)}
 function fmt(d){return d.toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 function render(){const box=$('reminders');const pending=$('pendingList');$('count').textContent=reminders.length+' total';const upcoming=reminders.filter(r=>!r.firedAt&&dateObj(r)>new Date()).sort((a,b)=>dateObj(a)-dateObj(b));$('pendingCount').textContent=upcoming.length+' pending';renderItems(pending,upcoming,'Nothing pending','Your upcoming reminders will appear here.');renderItems(box,[...reminders].sort((a,b)=>dateObj(b)-dateObj(a)),'No notifications yet','Create a reminder from Home.')}
